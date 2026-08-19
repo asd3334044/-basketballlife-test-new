@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0B1220">
+  <title>Hardwood Life 單人測試版</title>
+  <style>
+    :root{color-scheme:dark}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:#0B1220;color:#F4F2EC;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif}
+    .loader{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:min(460px,100%);background:#131E33;border:1px solid #2A3A57;border-radius:18px;padding:22px}
+    h1{font-size:24px;margin:0 0 8px}
+    p{color:#9DB0CC;line-height:1.65;margin:8px 0}
+    .cheats{margin:18px 0;padding:14px;border-radius:12px;background:#0d1626}
+    .cheats b{color:#F2B84B}
+    button{width:100%;border:0;border-radius:12px;padding:14px 16px;background:#FF6A2C;color:#1c0d04;font-size:16px;font-weight:800}
+    .small{font-size:12px;color:#6B7F9E;margin-top:12px}
+    #err{white-space:pre-wrap;color:#ff9da2}
+  </style>
+</head>
+<body>
+<div class="loader" id="loader">
+  <div class="card">
+    <h1>🏀 Hardwood Life 單人測試版</h1>
+    <p>這個版本會即時載入原版遊戲，但只在你的瀏覽器裡套用測試規則，不會修改原網站。</p>
+    <div class="cheats">
+      <div>🎲 命運骰最終結果：<b>固定 6</b></div>
+      <div>🧬 隱藏潛力：<b>固定 99</b></div>
+      <div>➕ 每次進入球季配點：<b>999 點</b></div>
+    </div>
+    <button id="start">開始測試版</button>
+    <div class="small">需要網路連線以載入原版程式。iPhone 建議用 Safari 開啟。</div>
+    <div id="err"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const SOURCE = 'https://raw.githubusercontent.com/a3283249-droid/hardwood-life/main/index.html';
+  const err = document.getElementById('err');
+
+  function patchGame(src) {
+    let s = src;
+
+    // 1) 所有遊戲中以 rint(1,6) 結算的命運骰固定為 6。
+    s = s.replace(/rint\(\s*1\s*,\s*6\s*\)/g, '6');
+
+    // 2) 新角色隱藏潛力直接滿值。
+    s = s.replace(/potential\s*:\s*rollHiddenPotential\(\)/g, 'potential:99');
+
+    // 3) 球季後的能力配點直接給 999 點。
+    s = s.replace(/let\s+sp\s*=\s*computeSP\(\)\s*;/g, 'let sp=999;');
+
+    // 4) 每次主畫面 render 時再次鎖定潛力 99，包含讀取舊測試存檔的情況。
+    s = s.replace(
+      /function\s+render\s*\(\s*\)\s*\{/,
+      'function render(){ if(typeof G!=="undefined" && G){ G.potential=99; }'
+    );
+
+    // 5) 讓頁面標題清楚顯示測試版。
+    s = s.replace(
+      /<title>[\s\S]*?<\/title>/i,
+      '<title>籃球人生 · Hardwood Life【單人測試版】</title>'
+    );
+
+    // 6) 在原版 UI 上加一條固定測試提示。
+    const badge = `
+<style>
+#hl-test-badge{position:fixed;right:8px;bottom:8px;z-index:999999;
+background:rgba(242,184,75,.96);color:#241a05;border-radius:999px;
+padding:7px 10px;font:700 11px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;
+box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:none}
+</style>
+<div id="hl-test-badge">TEST · 🎲6 · 潛力99 · 配點999</div>`;
+    s = s.replace(/<body([^>]*)>/i, '<body$1>' + badge);
+
+    return s;
+  }
+
+  async function launch() {
+    const btn = document.getElementById('start');
+    btn.disabled = true;
+    btn.textContent = '載入中…';
+    err.textContent = '';
+
+    try {
+      const res = await fetch(SOURCE + '?test=' + Date.now(), {cache:'no-store'});
+      if (!res.ok) throw new Error('原版載入失敗：HTTP ' + res.status);
+      const src = await res.text();
+
+      if (!src.includes('Hardwood Life') && !src.includes('籃球人生')) {
+        throw new Error('載入內容不像 Hardwood Life，已停止執行。');
+      }
+
+      const patched = patchGame(src);
+
+      // 基本自我檢查
+      if (!patched.includes('let sp=999;')) {
+        console.warn('沒有找到球季配點函式；原版可能已更新。');
+      }
+      if (!patched.includes('potential:99')) {
+        console.warn('沒有找到新角色潛力欄位；原版可能已更新。');
+      }
+
+      document.open();
+      document.write(patched);
+      document.close();
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = '重新載入';
+      err.textContent = '\n載入失敗：' + (e && e.message ? e.message : e) +
+        '\n\n若你是直接從「檔案」App 預覽，請改用 Safari 開啟，或把此檔放到 GitHub Pages。';
+    }
+  }
+
+  document.getElementById('start').addEventListener('click', launch);
+})();
+</script>
+</body>
+</html>
